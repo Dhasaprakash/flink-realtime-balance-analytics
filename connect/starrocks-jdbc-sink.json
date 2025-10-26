@@ -1,0 +1,21 @@
+{
+  "name": "starrocks-jdbc-sink",
+  "config": {
+    "connector.class": "io.confluent.connect.jdbc.JdbcSinkConnector",
+    "tasks.max": "1",
+    "topics": "avg-balances",
+    "connection.url": "jdbc:mysql://starrocks-fe:9030/finance_db",
+    "connection.user": "root",
+    "connection.password": "",
+    "insert.mode": "upsert",
+    "pk.mode": "record_key",
+    "pk.fields": "account_id,period_type,period_key",
+    "auto.create": "false",
+    "auto.evolve": "false",
+    "table.name.format": "account_avg_balance",
+    "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false",
+    "key.converter.schemas.enable": "false"
+  }
+}

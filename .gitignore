@@ -1,0 +1,58 @@
+# Maven / Java
+/target/
+!.mvn/wrapper/maven-wrapper.jar
+**/target/
+*.class
+*.jar
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+/out/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker / Compose
+docker-compose.override.yml
+.env
+
+# Flink local state and checkpoints
+/flink-state/
+/tmp/flink-checkpoints/
+/tmp/flink-savepoints/
+**/checkpoint/
+
+# Postgres data / runtime files
+postgres-data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build artifacts
+build/
+
+# Misc
+*.swp
+*.swo
+*~
+
+# Connectors / local jars (if you copy JDBC drivers locally for testing)
+lib/*.jar
+*.keystore
+
+# Keep README, scripts and source files tracked
+!build.sh
+!submit_job.sh
+!produce_events.py
+!docker-compose.yml
+!init.sql

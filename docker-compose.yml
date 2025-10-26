@@ -1,0 +1,139 @@
+version: "3.8"
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:latest
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports: 
+      - "2181:2181"
+
+  kafka:
+    # use confluent kafka so Kafka Connect and clients behave consistently
+    image: confluentinc/cp-kafka:7.4.0
+    restart: unless-stopped
+    ports:
+      - "9092:9092"    # internal cluster listener for other containers
+      - "29092:29092"  # host-accessible listener (use localhost:29092 from Mac)
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # # listeners: internal (for other containers) and external (host)
+      # KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092,PLAINTEXT_HOST://localhost:29092
+      # # advertised listeners: internal name 'kafka' for container network; host via localhost:29092
+      # KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      # KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      # KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+    healthcheck:
+      test: ["CMD", "bash", "-c", "kafka-topics --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    
+  postgres:
+    image: postgres:latest
+    environment:
+      POSTGRES_USER: flink
+      POSTGRES_PASSWORD: flink
+      POSTGRES_DB: core
+    ports: ["5432:5432"]
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flink -d core"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    
+  flink-jobmanager:
+    image: flink:1.19-scala_2.12
+    environment:
+      - JOB_MANAGER_RPC_ADDRESS=flink-jobmanager
+    ports: ["8081:8081"]
+    command: jobmanager
+    depends_on: ["kafka","postgres"]
+    volumes:
+      - ./target:/opt/flink/usrlib
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "curl -sf http://localhost:8081 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  flink-taskmanager:
+    image: flink:1.19-scala_2.12
+    depends_on: ["flink-jobmanager"]
+    environment:
+      - JOB_MANAGER_RPC_ADDRESS=flink-jobmanager
+    command: taskmanager
+    volumes:
+      - ./target:/opt/flink/usrlib
+      - ./flink-state:/flink-state
+    restart: unless-stopped
+    
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    ports: ["8082:8080"]
+    environment:
+      - KAFKA_CLUSTERS_0_NAME=local
+      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092
+      - KAFKA_CLUSTERS_0_ZOOKEEPER=zookeeper:2181
+    depends_on: ["kafka"]
+    restart: unless-stopped
+
+  adminer:
+    image: adminer
+    ports: ["8089:8080"]
+    depends_on: ["postgres"]
+    restart: unless-stopped
+    
+  connect:
+    image: confluentinc/cp-kafka-connect:7.4.0
+    ports: ["8085:8083"]
+    depends_on: ["kafka","postgres"]
+    environment:
+      CONNECT_BOOTSTRAP_SERVERS: "kafka:9092"
+      CONNECT_REST_ADVERTISED_HOST_NAME: "connect"
+      CONNECT_GROUP_ID: "connect-cluster"
+      CONNECT_CONFIG_STORAGE_TOPIC: "connect-configs"
+      CONNECT_OFFSET_STORAGE_TOPIC: "connect-offsets"
+      CONNECT_STATUS_STORAGE_TOPIC: "connect-status"
+      CONNECT_KEY_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
+      CONNECT_VALUE_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_REST_PORT: 8083
+    volumes:
+      - ./connectors:/usr/share/java
+    restart: unless-stopped
+    
+  # starrocks-fe:
+  #   image: starrocks/fe:3.1.0
+  #   hostname: starrocks-fe
+  #   ports: ["9030:9030","8040:8040"]
+  #   command: ["/opt/starrocks/fe/bin/start_fe.sh"]
+  #   restart: unless-stopped
+
+  # starrocks-be:
+  #   image: starrocks/be:3.1.0
+  #   hostname: starrocks-be
+  #   ports: ["9060:9060","8030:8030"]
+  #   depends_on: ["starrocks-fe", "kafka"]
+  #   command: ["/opt/starrocks/be/bin/start_be.sh"]
+  #   restart: unless-stopped
+    
+
+  
